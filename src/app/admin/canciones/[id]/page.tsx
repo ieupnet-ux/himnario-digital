@@ -14,8 +14,12 @@ export default function EditarCancionPage() {
   useEffect(() => {
     const sb = getBrowserSupabase();
     if (!sb) return;
-    sb.from("songs").select("*").eq("id", id).maybeSingle().then(({ data }) => {
+    (async () => {
+      const { data } = await sb.from("songs").select("*").eq("id", id).maybeSingle();
       if (!data) { setNotFound(true); return; }
+      const { data: links } = await sb.from("song_categories").select("category_id").eq("song_id", id);
+      const ids = new Set<string>((links ?? []).map((r) => r.category_id as string));
+      if (data.category_id) ids.add(data.category_id);
       setInitial({
         id: data.id,
         number: data.number,
@@ -23,13 +27,14 @@ export default function EditarCancionPage() {
         slug: data.slug,
         author_id: data.author_id ?? "",
         category_id: data.category_id ?? "",
+        category_ids: [...ids],
         year: data.year ?? "",
         key: data.key,
         lyrics: data.lyrics,
         notes: data.notes ?? "",
         media_url: data.media_url ?? "",
       });
-    });
+    })();
   }, [id]);
 
   if (notFound) return <p className="text-navy-500 dark:text-navy-300">La canción no existe o fue eliminada.</p>;

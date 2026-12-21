@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getAllSongs, getCategories } from "@/lib/data";
-import { SIN_CATEGORIA } from "@/lib/categorias";
+import { SIN_CATEGORIA, songCategories } from "@/lib/categorias";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Categorías" };
@@ -9,8 +9,12 @@ export const revalidate = 300;
 export default async function CategoriasPage() {
   const [categories, songs] = await Promise.all([getCategories(), getAllSongs()]);
   const counts = new Map<string, number>();
-  for (const s of songs) counts.set(s.category_slug, (counts.get(s.category_slug) ?? 0) + 1);
-  const sinCategoria = counts.get("") ?? 0;
+  let sinCategoria = 0;
+  for (const s of songs) {
+    const cats = songCategories(s);
+    if (cats.length === 0) sinCategoria++;
+    for (const c of cats) counts.set(c.slug, (counts.get(c.slug) ?? 0) + 1);
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">

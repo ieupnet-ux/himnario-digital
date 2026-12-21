@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import SongViewer from "@/components/SongViewer";
 import { getAllSongs, getSongBySlug } from "@/lib/data";
 import { stripChords } from "@/lib/chords";
+import { songCategories } from "@/lib/categorias";
 
 export const revalidate = 300;
 
@@ -43,7 +44,9 @@ export default async function CancionPage({ params }: { params: { id: string } }
           </p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <span className="rounded-full bg-navy-900 text-oro-300 px-3 py-1">Tono original: {song.key}</span>
-            <span className="rounded-full bg-navy-50 dark:bg-navy-800 px-3 py-1">{song.category}</span>
+            {(songCategories(song).length > 0 ? songCategories(song) : [{ name: "Sin categoría", slug: "sin-categoria" }]).map((c) => (
+              <span key={c.slug} className="rounded-full bg-navy-50 dark:bg-navy-800 px-3 py-1">{c.name}</span>
+            ))}
           </div>
         </div>
       </header>

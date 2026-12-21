@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getBrowserSupabase } from "@/lib/supabase";
 
-interface Row { id: string; number: number; title: string; slug: string; key: string; categories: { name: string } | null }
+interface Row {
+  id: string; number: number; title: string; slug: string; key: string;
+  song_categories?: { categories: { name: string } | null }[];
+}
 
 /** Listado administrativo: editar y eliminar canciones. */
 export default function AdminCanciones() {
@@ -15,9 +18,12 @@ export default function AdminCanciones() {
   async function load() {
     const sb = getBrowserSupabase();
     if (!sb) return;
-    const { data } = await sb.from("songs")
-      .select("id, number, title, slug, key, categories(name)").order("number");
-    setRows((data as unknown as Row[]) ?? []);
+    const full = await sb.from("songs")
+      .select("id, number, title, slug, key, song_categories(categories(name))").order("number");
+    if (!full.error) { setRows((full.data as unknown as Row[]) ?? []); return; }
+    // Si todavía no se ejecutó la migración de categorías múltiples
+    const basic = await sb.from("songs").select("id, number, title, slug, key").order("number");
+    setRows((basic.data as unknown as Row[]) ?? []);
   }
   useEffect(() => { load(); }, []);
 
@@ -63,7 +69,7 @@ export default function AdminCanciones() {
               <tr key={r.id} className="border-t border-navy-100 dark:border-navy-800">
                 <td className="px-4 py-3 font-bold text-oro-600 dark:text-oro-400">{r.number}</td>
                 <td className="px-4 py-3">{r.title}</td>
-                <td className="px-4 py-3">{r.categories?.name ?? "—"}</td>
+                <td className="px-4 py-3">{(r.song_categories ?? []).map((c) => c.categories?.name).filter(Boolean).join(", ") || "—"}</td>
                 <td className="px-4 py-3">{r.key}</td>
                 <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
                   <Link href={`/cancion/${r.slug}`} className="font-semibold hover:text-oro-600">Ver</Link>

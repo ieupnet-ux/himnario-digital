@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import SongCard from "./SongCard";
 import { ALL_KEYS, toAmericanNotation, toNotation } from "@/lib/chords";
-import { SIN_CATEGORIA } from "@/lib/categorias";
+import { SIN_CATEGORIA, songCategories } from "@/lib/categorias";
 import type { Category, Song } from "@/lib/types";
 
 /** Normaliza texto para buscar sin distinguir mayúsculas ni acentos. */
@@ -68,9 +68,10 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
   const results = useMemo(() => {
     const q = norm(query.trim());
     const filtered = songs.filter((s) => {
-      if (category === SIN_CATEGORIA) {
-        if (s.category_slug) return false;
-      } else if (category && s.category_slug !== category) return false;
+      if (category) {
+        const cats = songCategories(s);
+        if (category === SIN_CATEGORIA ? cats.length > 0 : !cats.some((c) => c.slug === category)) return false;
+      }
       if (key && keyRoot(s.key) !== keyRoot(key)) return false;
       if (author && s.author !== author) return false;
       if (!q) return true;

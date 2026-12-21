@@ -13,7 +13,8 @@ export interface SongFormValues {
   title: string;
   slug: string;
   author_id: string;
-  category_id: string;
+  category_id: string;      // categoría principal (la primera)
+  category_ids: string[];   // todas las categorías elegidas
   year: number | "";
   key: string;
   lyrics: string;
@@ -22,7 +23,7 @@ export interface SongFormValues {
 }
 
 export const EMPTY_SONG: SongFormValues = {
-  number: "", title: "", slug: "", author_id: "", category_id: "",
+  number: "", title: "", slug: "", author_id: "", category_id: "", category_ids: [],
   year: "", key: "C", lyrics: "", notes: "", media_url: "",
 };
 
@@ -76,7 +77,8 @@ export default function SongForm({ initial, prefillLyrics }: { initial?: SongFor
       title: values.title.trim(),
       slug: values.slug,
       author_id: authorId || null,
-      category_id: values.category_id || null,
+      // La principal se conserva si sigue elegida; si no, pasa a ser la primera de la lista
+      category_id: values.category_ids.includes(values.category_id) ? values.category_id : (values.category_ids[0] ?? null),
       year: values.year === "" ? null : Number(values.year),
       key: values.key,
       lyrics: values.lyrics,
@@ -84,9 +86,26 @@ export default function SongForm({ initial, prefillLyrics }: { initial?: SongFor
       media_url: values.media_url.trim() || null,
     };
 
-    const { error } = values.id
-      ? await sb.from("songs").update(payload).eq("id", values.id)
-      : await sb.from("songs").insert(payload);
+    const { data: saved, error } = values.id
+      ? await sb.from("songs").update(payload).eq("id", values.id).select("id").single()
+      : await sb.from("songs").insert(payload).select("id").single();
+
+    // Categorías múltiples: sincroniza la tabla puente con lo elegido
+    if (!error && saved) {
+      const songId = saved.id as string;
+      const wanted = new Set(values.category_ids);
+      const { data: current, error: readErr } = await sb.from("song_categories").select("category_id").eq("song_id", songId);
+      if (readErr) {
+        setSaving(false);
+        setMsg("La canción se guardó, pero faltan las categorías múltiples: ejecutá supabase/migrations/2026-12-21-categorias-multiples.sql en Supabase.");
+        return;
+      }
+      const have = new Set((current ?? []).map((r) => r.category_id as string));
+      const toRemove = [...have].filter((id) => !wanted.has(id));
+      const toAdd = [...wanted].filter((id) => !have.has(id));
+      if (toRemove.length) await sb.from("song_categories").delete().eq("song_id", songId).in("category_id", toRemove);
+      if (toAdd.length) await sb.from("song_categories").insert(toAdd.map((category_id) => ({ song_id: songId, category_id })));
+    }
 
     setSaving(false);
     if (error) {
@@ -140,13 +159,37 @@ export default function SongForm({ initial, prefillLyrics }: { initial?: SongFor
         </div>
       </div>
 
-      <div>
-        <label className="block text-sm font-semibold mb-1" htmlFor="categoria">Categoría *</label>
-        <select id="categoria" required value={values.category_id} onChange={(e) => set("category_id", e.target.value)} className={input}>
-          <option value="">Elegí una categoría…</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </div>
+      <fieldset>
+        <legend className="block text-sm font-semibold mb-1">
+          Categorías <span className="font-normal text-navy-500 dark:text-navy-300">— podés elegir varias</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {categories.map((c) => {
+            const on = values.category_ids.includes(c.id);
+            return (
+              <label
+                key={c.id}
+                className={`cursor-pointer rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
+                  on
+                    ? "border-oro-500 bg-oro-500/15 text-oro-700 dark:text-oro-300"
+                    : "border-navy-200 dark:border-navy-700 hover:border-oro-500"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={on}
+                  onChange={() =>
+                    set("category_ids", on ? values.category_ids.filter((id) => id !== c.id) : [...values.category_ids, c.id])
+                  }
+                />
+                {on ? "✓ " : ""}{c.name}
+              </label>
+            );
+          })}
+          {categories.length === 0 && <p className="text-sm text-navy-500">No hay categorías creadas todavía.</p>}
+        </div>
+      </fieldset>
 
       <div>
         <label className="block text-sm font-semibold mb-1" htmlFor="letra">

@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { songCategories } from "@/lib/categorias";
 import type { Song } from "@/lib/types";
 
 /** Tarjeta reutilizable para listar canciones (inicio, biblioteca, categorías, favoritos). */
 export default function SongCard({ song }: { song: Song }) {
+  const cats = songCategories(song);
+  const extra = cats.length - 1;
   return (
     <Link
       href={`/cancion/${song.slug}`}
@@ -19,7 +22,9 @@ export default function SongCard({ song }: { song: Song }) {
         </p>
       </div>
       <div className="text-right shrink-0">
-        <span className="block text-xs uppercase tracking-wide text-navy-500 dark:text-navy-300">{song.category}</span>
+        <span className="block text-xs uppercase tracking-wide text-navy-500 dark:text-navy-300">{song.category}
+          {extra > 0 && <span className="ml-1 normal-case text-oro-600 dark:text-oro-400">+{extra}</span>}
+        </span>
         <span className="inline-block mt-1 rounded-full bg-navy-50 dark:bg-navy-800 px-2 py-0.5 text-xs font-semibold text-navy-700 dark:text-navy-100">
           Tono {song.key}
         </span>

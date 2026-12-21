@@ -18,6 +18,26 @@ function keyRoot(k: string): string {
   return ENHARMONIC[m[0]] ?? m[0];
 }
 
+const SEMITONE: Record<string, number> = {
+  C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11,
+};
+
+type SortKey = "number" | "number-desc" | "title" | "title-desc" | "key" | "author" | "category" | "recent" | "views";
+
+const SORT_OPTIONS: [SortKey, string][] = [
+  ["number", "Número (menor a mayor)"],
+  ["number-desc", "Número (mayor a menor)"],
+  ["title", "Título (A → Z)"],
+  ["title-desc", "Título (Z → A)"],
+  ["key", "Tonalidad (Do → Si)"],
+  ["author", "Autor (A → Z)"],
+  ["category", "Temática (A → Z)"],
+  ["recent", "Más recientes"],
+  ["views", "Más vistas"],
+];
+
+const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
+
 interface Props {
   songs: Song[];
   categories: Category[];
@@ -30,12 +50,13 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
   const [category, setCategory] = useState(initialCategory);
   const [key, setKey] = useState("");
   const [author, setAuthor] = useState("");
+  const [sort, setSort] = useState<SortKey>("number");
 
   const authors = useMemo(() => Array.from(new Set(songs.map((s) => s.author))).sort(), [songs]);
 
   const results = useMemo(() => {
     const q = norm(query.trim());
-    return songs.filter((s) => {
+    const filtered = songs.filter((s) => {
       if (category && s.category_slug !== category) return false;
       if (key && keyRoot(s.key) !== keyRoot(key)) return false;
       if (author && s.author !== author) return false;
@@ -44,7 +65,25 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
       if (/^\d+$/.test(q)) return String(s.number) === q || String(s.number).startsWith(q);
       return norm(s.title).includes(q) || norm(s.author).includes(q) || norm(s.lyrics).includes(q);
     });
-  }, [songs, query, category, key, author]);
+
+    const byNumber = (a: Song, b: Song) => a.number - b.number;
+    const keyOrder = (s: Song) => SEMITONE[keyRoot(s.key)] ?? 99;
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      switch (sort) {
+        case "number-desc": return b.number - a.number;
+        case "title": return collator.compare(a.title, b.title) || byNumber(a, b);
+        case "title-desc": return collator.compare(b.title, a.title) || byNumber(a, b);
+        case "key": return keyOrder(a) - keyOrder(b) || collator.compare(a.title, b.title);
+        case "author": return collator.compare(a.author, b.author) || collator.compare(a.title, b.title);
+        case "category": return collator.compare(a.category, b.category) || byNumber(a, b);
+        case "recent": return (b.created_at ?? "").localeCompare(a.created_at ?? "") || b.number - a.number;
+        case "views": return (b.views ?? 0) - (a.views ?? 0) || byNumber(a, b);
+        default: return byNumber(a, b);
+      }
+    });
+    return sorted;
+  }, [songs, query, category, key, author, sort]);
 
   return (
     <div>
@@ -61,7 +100,7 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
           className="w-full rounded-xl border border-navy-200 dark:border-navy-700 bg-marfil dark:bg-navy-800 px-4 py-3 text-lg outline-none focus:border-oro-500"
           autoComplete="off"
         />
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -98,6 +137,18 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
             {ALL_KEYS.map((k) => (
               <option key={k} value={k}>
                 Tono {toNotation(k, "latin")} · {k}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            aria-label="Ordenar canciones"
+            className="rounded-lg border border-navy-200 dark:border-navy-700 bg-marfil dark:bg-navy-800 px-3 py-2"
+          >
+            {SORT_OPTIONS.map(([v, label]) => (
+              <option key={v} value={v}>
+                Ordenar: {label}
               </option>
             ))}
           </select>

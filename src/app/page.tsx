@@ -29,7 +29,7 @@ export default async function HomePage() {
             Himnos, coritos y alabanzas de la iglesia Unión Pentecostal, con letra y acordes,
             en tu celular, tablet o computadora.
           </p>
-          <HomeSearch />
+          <HomeSearch shortcuts={songs.map((s) => ({ number: s.number, slug: s.slug }))} />
           <p className="mt-4 text-sm text-navy-300">
             Consejo: escribí solo el <span className="text-oro-300 font-semibold">número del himno</span> para ir directo.
           </p>

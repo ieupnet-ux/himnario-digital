@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SongCard from "./SongCard";
 import { ALL_KEYS, toAmericanNotation, toNotation } from "@/lib/chords";
 import type { Category, Song } from "@/lib/types";
@@ -51,6 +51,16 @@ export default function SearchLibrary({ songs, categories, initialCategory = "" 
   const [key, setKey] = useState("");
   const [author, setAuthor] = useState("");
   const [sort, setSort] = useState<SortKey>("number");
+
+  // El buscador de la portada llega con ?q=… → precargar la búsqueda
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("q");
+      if (q) setQuery(q);
+    } catch {
+      /* sin acceso a la URL: se ignora */
+    }
+  }, []);
 
   const authors = useMemo(() => Array.from(new Set(songs.map((s) => s.author))).sort(), [songs]);
 

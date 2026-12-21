@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getAllSongs, getCategories } from "@/lib/data";
+import { SIN_CATEGORIA } from "@/lib/categorias";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Categorías" };
@@ -9,6 +10,7 @@ export default async function CategoriasPage() {
   const [categories, songs] = await Promise.all([getCategories(), getAllSongs()]);
   const counts = new Map<string, number>();
   for (const s of songs) counts.set(s.category_slug, (counts.get(s.category_slug) ?? 0) + 1);
+  const sinCategoria = counts.get("") ?? 0;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -26,6 +28,17 @@ export default async function CategoriasPage() {
             </p>
           </Link>
         ))}
+        {sinCategoria > 0 && (
+          <Link
+            href={`/categorias/${SIN_CATEGORIA}`}
+            className="rounded-xl bg-white dark:bg-navy-900 border border-dashed border-navy-200 dark:border-navy-700 p-5 shadow-card hover:border-oro-500/60 transition-colors"
+          >
+            <h2 className="font-display text-xl font-semibold">Sin categoría</h2>
+            <p className="mt-1 text-sm text-navy-500 dark:text-navy-300">
+              {sinCategoria} {sinCategoria === 1 ? "canción" : "canciones"}
+            </p>
+          </Link>
+        )}
       </div>
     </div>
   );

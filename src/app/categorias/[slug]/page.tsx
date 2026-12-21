@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import SearchLibrary from "@/components/SearchLibrary";
+import { SIN_CATEGORIA } from "@/lib/categorias";
 import { getAllSongs, getCategories } from "@/lib/data";
 
 export const revalidate = 300;
@@ -7,12 +8,15 @@ export const revalidate = 300;
 export async function generateMetadata({ params }: { params: { slug: string } }) {
   const categories = await getCategories();
   const cat = categories.find((c) => c.slug === params.slug);
+  if (params.slug === SIN_CATEGORIA && !cat) return { title: "Categoría: Sin categoría" };
   return { title: cat ? `Categoría: ${cat.name}` : "Categoría" };
 }
 
 export default async function CategoriaPage({ params }: { params: { slug: string } }) {
   const [songs, categories] = await Promise.all([getAllSongs(), getCategories()]);
-  const cat = categories.find((c) => c.slug === params.slug);
+  const cat =
+    categories.find((c) => c.slug === params.slug) ??
+    (params.slug === SIN_CATEGORIA ? { id: SIN_CATEGORIA, slug: SIN_CATEGORIA, name: "Sin categoría" } : undefined);
   if (!cat) notFound();
 
   return (

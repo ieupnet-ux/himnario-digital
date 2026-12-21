@@ -27,8 +27,11 @@ export default function AdminUsuarios() {
 
   async function setRole(u: Usr, role: string) {
     const sb = getBrowserSupabase()!;
-    const { error } = await sb.from("users").update({ role }).eq("id", u.id);
-    setMsg(error ? `No se pudo cambiar el rol: ${error.message}` : `Rol de ${u.email} actualizado.`);
+    const { data, error } = await sb.from("users").update({ role }).eq("id", u.id).select("id");
+    if (error) setMsg(`No se pudo cambiar el rol: ${error.message}`);
+    else if (!data || data.length === 0)
+      setMsg("No se pudo cambiar el rol: la base de datos no lo permitió. Ejecutá supabase/migrations/2026-12-21-roles-admin.sql en el SQL Editor de Supabase y comprobá que tu usuario sea administrador.");
+    else setMsg(`Rol de ${u.email} actualizado.`);
     load();
   }
 

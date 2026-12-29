@@ -88,7 +88,7 @@ function httpError(provider: string, status: number, detail: string): Error {
 
 async function callGemini(prompt: string): Promise<string> {
   const base = process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com";
-  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
   const res = await fetch(`${base}/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },

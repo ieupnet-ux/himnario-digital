@@ -66,35 +66,70 @@ export function parseAiResponse(raw: string, original: string): AiChordsResult {
   return { key, lyrics, chordCount, unrecognized, lyricsChanged: comparable(lyrics) !== comparable(original) };
 }
 
-/** Llama a la API de Anthropic. Lanza Error con mensaje en español si algo falla. */
-export async function generateChords(opts: { lyrics: string; key?: string; title?: string }): Promise<AiChordsResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("NO_API_KEY");
+type Provider = "gemini" | "anthropic";
 
+/** Elige proveedor: AI_PROVIDER manda; si no, Gemini (gratis) si hay clave, si no Anthropic. */
+function pickProvider(): Provider | null {
+  const forced = process.env.AI_PROVIDER?.toLowerCase();
+  if (forced === "gemini" && process.env.GEMINI_API_KEY) return "gemini";
+  if (forced === "anthropic" && process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.GEMINI_API_KEY) return "gemini";
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  return null;
+}
+
+function httpError(provider: string, status: number, detail: string): Error {
+  if (status === 401 || status === 403 || (status === 400 && /API key/i.test(detail))) {
+    return new Error(`La clave de la IA (${provider}) no es válida o no tiene permiso.`);
+  }
+  if (status === 429) return new Error("Se alcanzó el límite gratuito de la IA (por minuto o por día). Esperá un momento y probá de nuevo.");
+  return new Error(`La IA respondió con error ${status}. ${detail.slice(0, 200)}`);
+}
+
+async function callGemini(prompt: string): Promise<string> {
+  const base = process.env.GEMINI_BASE_URL ?? "https://generativelanguage.googleapis.com";
+  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const res = await fetch(`${base}/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
+    }),
+  });
+  if (!res.ok) throw httpError("Gemini", res.status, await res.text().catch(() => ""));
+  const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  return (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+}
+
+async function callAnthropic(prompt: string): Promise<string> {
   const base = process.env.ANTHROPIC_BASE_URL ?? "https://api.anthropic.com";
   const res = await fetch(`${base}/v1/messages`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-api-key": apiKey,
+      "x-api-key": process.env.ANTHROPIC_API_KEY!,
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
       model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5",
       max_tokens: 4096,
       system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: buildUserPrompt(opts.lyrics, opts.key, opts.title) }],
+      messages: [{ role: "user", content: prompt }],
     }),
   });
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    if (res.status === 401) throw new Error("La clave de la IA (ANTHROPIC_API_KEY) no es válida.");
-    if (res.status === 429) throw new Error("La IA está recibiendo demasiados pedidos. Probá de nuevo en un minuto.");
-    throw new Error(`La IA respondió con error ${res.status}. ${detail.slice(0, 200)}`);
-  }
+  if (!res.ok) throw httpError("Anthropic", res.status, await res.text().catch(() => ""));
   const json = (await res.json()) as { content?: { type: string; text?: string }[] };
-  const text = (json.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+  return (json.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+}
+
+/** Genera los acordes. Lanza Error con mensaje en español si algo falla. */
+export async function generateChords(opts: { lyrics: string; key?: string; title?: string }): Promise<AiChordsResult> {
+  const provider = pickProvider();
+  if (!provider) throw new Error("NO_API_KEY");
+  const prompt = buildUserPrompt(opts.lyrics, opts.key, opts.title);
+  const text = provider === "gemini" ? await callGemini(prompt) : await callAnthropic(prompt);
   if (!text.trim()) throw new Error("La IA no devolvió texto. Probá de nuevo.");
   return parseAiResponse(text, opts.lyrics);
 }

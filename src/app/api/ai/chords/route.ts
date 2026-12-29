@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     const msg = e instanceof Error ? e.message : "Error desconocido";
     if (msg === "NO_API_KEY") {
       return NextResponse.json(
-        { error: "Falta configurar la clave de la IA. Agregá ANTHROPIC_API_KEY en las variables de entorno de Vercel y volvé a desplegar." },
+        { error: "Falta configurar la clave de la IA. Agregá GEMINI_API_KEY (gratis) o ANTHROPIC_API_KEY en las variables de entorno de Vercel y volvé a desplegar." },
         { status: 503 }
       );
     }

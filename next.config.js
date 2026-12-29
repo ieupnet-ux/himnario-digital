@@ -3,6 +3,8 @@ const withPWA = require('next-pwa')({
   register: true,
   skipWaiting: true,
   disable: process.env.NODE_ENV === 'development',
+  // Next 14 (App Router) no sirve este archivo y hacía fallar la instalación del service worker
+  buildExcludes: [/app-build-manifest\.json$/, /middleware-manifest\.json$/],
   fallbacks: {
     document: '/offline'
   },
@@ -48,6 +50,8 @@ const withPWA = require('next-pwa')({
       handler: 'NetworkFirst',
       options: {
         cacheName: 'general-cache',
+        // Con señal débil no esperar más de 3 s: se usa lo guardado
+        networkTimeoutSeconds: 3,
         expiration: {
           maxEntries: 200,
           maxAgeSeconds: 60 * 60 * 24

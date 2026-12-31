@@ -24,6 +24,8 @@ export interface Song {
   /** Todas las categorías de la canción (la principal es `category`). Opcional en datos de demostración. */
   categories?: { name: string; slug: string }[];
   key: string; // tonalidad original, cifrado americano (C, D, Em…)
+  /** Otras tonalidades en que se canta (cifrado americano). Opcional. */
+  alt_keys?: string[];
   /** Letra con acordes en formato ChordPro simplificado: [C]Grande es tu amor */
   lyrics: string;
   notes?: string | null; // notas musicales / indicaciones opcionales

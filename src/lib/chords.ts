@@ -37,6 +37,15 @@ export function transposeChord(chord: string, semitones: number, preferFlats = f
   return chord.replace(/([A-G][b#]?)/g, (m) => transposeNote(m, semitones, preferFlats));
 }
 
+/** Semitonos (-5..+6) para pasar de la tonalidad `from` a `to` (ignora si es menor o mayor). */
+export function semitonesBetween(from: string, to: string): number {
+  const a = from.match(/^([A-G][b#]?)/);
+  const b = to.match(/^([A-G][b#]?)/);
+  if (!a || !b) return 0;
+  const d = (((noteIndex(b[1]) - noteIndex(a[1])) % 12) + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+
 /** Transpone la tonalidad de la canción (puede ser menor, ej. "Em"). */
 export function transposeKey(key: string, semitones: number): string {
   const m = key.match(/^([A-G][b#]?)(m?)/);

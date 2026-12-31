@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getBrowserSupabase } from "@/lib/supabase";
-import { ALL_KEYS } from "@/lib/chords";
+import { ALL_KEYS, toNotation } from "@/lib/chords";
 
 interface Option { id: string; name: string }
 
@@ -17,6 +17,7 @@ export interface SongFormValues {
   category_ids: string[];   // todas las categorías elegidas
   year: number | "";
   key: string;
+  alt_keys: string[];       // otras tonalidades en que se canta
   lyrics: string;
   notes: string;
   media_url: string;
@@ -24,7 +25,7 @@ export interface SongFormValues {
 
 export const EMPTY_SONG: SongFormValues = {
   number: "", title: "", slug: "", author_id: "", category_id: "", category_ids: [],
-  year: "", key: "C", lyrics: "", notes: "", media_url: "",
+  year: "", key: "C", alt_keys: [], lyrics: "", notes: "", media_url: "",
 };
 
 function slugify(n: number | "", title: string) {
@@ -89,6 +90,17 @@ export default function SongForm({ initial, prefillLyrics }: { initial?: SongFor
     const { data: saved, error } = values.id
       ? await sb.from("songs").update(payload).eq("id", values.id).select("id").single()
       : await sb.from("songs").insert(payload).select("id").single();
+
+    // Tonos alternativos (columna aparte: si falta la migración, la canción igual se guarda)
+    if (!error && saved) {
+      const alts = values.alt_keys.filter((k) => k !== values.key);
+      const { error: altErr } = await sb.from("songs").update({ alt_keys: alts }).eq("id", saved.id as string);
+      if (altErr && alts.length > 0) {
+        setSaving(false);
+        setMsg("La canción se guardó, pero faltan los tonos alternativos: ejecutá supabase/migrations/2026-12-31-tonos-alternativos.sql en Supabase.");
+        return;
+      }
+    }
 
     // Categorías múltiples: sincroniza la tabla puente con lo elegido
     if (!error && saved) {
@@ -158,6 +170,24 @@ export default function SongForm({ initial, prefillLyrics }: { initial?: SongFor
           </select>
         </div>
       </div>
+
+      <fieldset>
+        <legend className="block text-sm font-semibold mb-1">
+          Otros tonos <span className="font-normal text-navy-500 dark:text-navy-300">— opcional: tonalidades en que también se canta (ej. otro grupo la canta más alto)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {ALL_KEYS.flatMap((k) => [k, `${k}m`]).filter((k) => k !== values.key).map((k) => {
+            const on = values.alt_keys.includes(k);
+            return (
+              <button key={k} type="button" aria-pressed={on}
+                onClick={() => set("alt_keys", on ? values.alt_keys.filter((x) => x !== k) : [...values.alt_keys, k])}
+                className={`rounded-full border px-3 py-1 text-sm font-semibold ${on ? "border-oro-500 bg-oro-500/10 text-oro-600 dark:text-oro-400" : "border-navy-200 dark:border-navy-700"}`}>
+                {toNotation(k, "latin")} · {k}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="block text-sm font-semibold mb-1">

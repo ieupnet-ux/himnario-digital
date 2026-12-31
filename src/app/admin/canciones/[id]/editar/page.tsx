@@ -30,6 +30,7 @@ export default function EditarCancionPage() {
         category_ids: [...ids],
         year: data.year ?? "",
         key: data.key,
+        alt_keys: (data.alt_keys as string[] | null) ?? [],
         lyrics: data.lyrics,
         notes: data.notes ?? "",
         media_url: data.media_url ?? "",

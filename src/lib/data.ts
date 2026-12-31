@@ -13,6 +13,8 @@ import type { Category, Song } from "./types";
 const SONG_FIELDS =
   "id, number, title, slug, year, key, lyrics, notes, media_url, views, created_at, authors(name), categories!category_id(name, slug)";
 const SONG_SELECT = `${SONG_FIELDS}, song_categories(categories(name, slug))`;
+/** Con tonos alternativos (requiere la migración 2026-12-31-tonos-alternativos.sql). */
+const SONG_SELECT_ALT = `${SONG_SELECT}, alt_keys`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapSong(row: any): Song {
@@ -35,6 +37,7 @@ function mapSong(row: any): Song {
     category_slug: all[0]?.slug ?? "",
     categories: all,
     key: row.key,
+    alt_keys: Array.isArray(row.alt_keys) ? row.alt_keys : [],
     lyrics: row.lyrics,
     notes: row.notes,
     media_url: row.media_url,
@@ -46,6 +49,8 @@ function mapSong(row: any): Song {
 export async function getAllSongs(): Promise<Song[]> {
   if (supabaseEnabled) {
     const sb = getServerSupabase()!;
+    const withAlt = await sb.from("songs").select(SONG_SELECT_ALT).order("number");
+    if (!withAlt.error && withAlt.data) return withAlt.data.map(mapSong);
     const full = await sb.from("songs").select(SONG_SELECT).order("number");
     if (!full.error && full.data) return full.data.map(mapSong);
     // Si todavía no se ejecutó la migración de categorías múltiples, se usa la consulta anterior
@@ -58,6 +63,8 @@ export async function getAllSongs(): Promise<Song[]> {
 export async function getSongBySlug(slug: string): Promise<Song | null> {
   if (supabaseEnabled) {
     const sb = getServerSupabase()!;
+    const withAlt = await sb.from("songs").select(SONG_SELECT_ALT).eq("slug", slug).maybeSingle();
+    if (withAlt.data) return mapSong(withAlt.data);
     const full = await sb.from("songs").select(SONG_SELECT).eq("slug", slug).maybeSingle();
     if (full.data) return mapSong(full.data);
     const basic = await sb.from("songs").select(SONG_FIELDS).eq("slug", slug).maybeSingle();

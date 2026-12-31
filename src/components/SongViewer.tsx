@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { parseLyrics, toNotation, transposeKey, type Notation } from "@/lib/chords";
+import { ALL_KEYS, parseLyrics, semitonesBetween, toNotation, transposeKey, type Notation } from "@/lib/chords";
 import { getPrefs, isFavorite, pushHistory, savePrefs, toggleFavorite } from "@/lib/storage";
 import type { Song } from "@/lib/types";
 
 const NOTATION_KEY = "himnario:notacion";
+const toneKey = (slug: string) => `himnario:tono:${slug}`;
 
 /**
  * Visor de canción.
@@ -37,6 +38,13 @@ export default function SongViewer({ song }: { song: Song }) {
     } catch {
       /* almacenamiento no disponible */
     }
+    // Recuerda el tono que este dispositivo usó por última vez para esta canción
+    try {
+      const t = Number(window.localStorage.getItem(toneKey(song.slug)));
+      if (Number.isInteger(t) && t >= -6 && t <= 6) setSemitones(t);
+    } catch {
+      /* almacenamiento no disponible */
+    }
     pushHistory({ slug: song.slug, title: song.title, number: song.number });
     fetch(`/api/songs/${song.slug}`, { method: "PATCH" }).catch(() => {});
   }, [song.slug, song.title, song.number]);
@@ -51,6 +59,18 @@ export default function SongViewer({ song }: { song: Song }) {
   function persist(next: Partial<{ showChords: boolean; fontSize: number }>) {
     const prefs = getPrefs();
     savePrefs({ ...prefs, ...next });
+  }
+
+  /** Cambia el tono y lo recuerda en este dispositivo. */
+  function chooseSemitones(n: number) {
+    const v = Math.max(-6, Math.min(6, n));
+    setSemitones(v);
+    try {
+      if (v === 0) window.localStorage.removeItem(toneKey(song.slug));
+      else window.localStorage.setItem(toneKey(song.slug), String(v));
+    } catch {
+      /* almacenamiento no disponible */
+    }
   }
 
   function changeNotation(next: Notation) {
@@ -185,16 +205,45 @@ export default function SongViewer({ song }: { song: Song }) {
 
             {/* Transposición */}
             <div className="flex items-center gap-1" role="group" aria-label="Transponer tonalidad">
-              <button onClick={() => setSemitones((s) => Math.max(-6, s - 1))} className={btn} aria-label="Bajar un semitono">−1</button>
+              <button onClick={() => chooseSemitones(semitones - 1)} className={btn} aria-label="Bajar un semitono">−1</button>
               <span className="rounded-lg bg-navy-900 text-oro-300 px-3 py-2 text-sm font-bold min-w-[4.5rem] text-center">
                 Tono {currentKey}
                 {semitones !== 0 && <span className="ml-1 text-navy-100 font-normal">({semitones > 0 ? "+" : ""}{semitones})</span>}
               </span>
-              <button onClick={() => setSemitones((s) => Math.min(6, s + 1))} className={btn} aria-label="Subir un semitono">+1</button>
+              <button onClick={() => chooseSemitones(semitones + 1)} className={btn} aria-label="Subir un semitono">+1</button>
               {semitones !== 0 && (
-                <button onClick={() => setSemitones(0)} className={btn} aria-label="Volver al tono original">Original</button>
+                <button onClick={() => chooseSemitones(0)} className={btn} aria-label="Volver al tono original">Original</button>
               )}
             </div>
+
+            {/* Tonos de la canción: el original y los alternativos que cargó el administrador */}
+            {(song.alt_keys?.length ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Tonos disponibles">
+                {[song.key, ...(song.alt_keys ?? [])].map((k) => {
+                  const n = semitonesBetween(song.key, k);
+                  return (
+                    <button key={k} onClick={() => chooseSemitones(n)}
+                      className={`${btn} ${semitones === n ? btnActive : ""}`} aria-pressed={semitones === n}>
+                      {toNotation(k, notation)}{k === song.key ? " (orig.)" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Cualquier otro tono */}
+            <select
+              value=""
+              onChange={(e) => { if (e.target.value) chooseSemitones(semitonesBetween(song.key, e.target.value)); }}
+              className={`${btn} bg-transparent`}
+              aria-label="Elegir otro tono"
+            >
+              <option value="">Otro tono…</option>
+              {ALL_KEYS.map((k) => {
+                const full = song.key.endsWith("m") ? `${k}m` : k;
+                return <option key={k} value={full}>{toNotation(full, notation)}</option>;
+              })}
+            </select>
           </>
         )}
       </div>
